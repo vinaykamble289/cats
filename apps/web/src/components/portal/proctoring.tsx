@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff } from 'lucide-react';
+<<<<<<< HEAD
 import { API_BASE, publicApi } from '@/lib/api';
+=======
+import { publicApi } from '@/lib/api';
+>>>>>>> origin/main
 import { cx } from '../ui';
 
 export type ProctorEventType =
@@ -86,7 +90,11 @@ export function useProctoring(base: string, enabled: boolean) {
     const timer = setInterval(() => void flush(), 5000);
     const onUnload = () => {
       if (!queue.current.length) return;
+<<<<<<< HEAD
       const url = `${API_BASE}/api/public${base}/proctor`;
+=======
+      const url = `${(import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '')}/api/public${base}/proctor`;
+>>>>>>> origin/main
       try {
         navigator.sendBeacon?.(url, new Blob([JSON.stringify({ events: queue.current })], { type: 'application/json' }));
       } catch {

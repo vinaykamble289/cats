@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
+=======
+import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
+>>>>>>> origin/main
 import multipart from '@fastify/multipart';
 import { timingSafeEqual } from 'node:crypto';
 import { ZodError } from 'zod';
@@ -41,10 +45,14 @@ export function isPublicPath(url: string): boolean {
 }
 
 /** Registers a consistent JSON error format: { error: { code, message, details? } } */
+<<<<<<< HEAD
 export function registerErrorHandler(
   app: FastifyInstance,
   notFound?: (req: FastifyRequest, reply: FastifyReply) => unknown,
 ): void {
+=======
+export function registerErrorHandler(app: FastifyInstance): void {
+>>>>>>> origin/main
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof ZodError) {
       return reply.status(400).send({
@@ -66,7 +74,10 @@ export function registerErrorHandler(
     if (status >= 500) req.log.error({ err }, 'Unhandled error');
     return reply.status(status).send({ error: { code: status === 500 ? 'INTERNAL_ERROR' : 'ERROR', message: status === 500 ? 'Something went wrong' : err.message } });
   });
+<<<<<<< HEAD
   if (notFound) return void app.setNotFoundHandler(notFound);
+=======
+>>>>>>> origin/main
   app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} not found` } }));
 }
 

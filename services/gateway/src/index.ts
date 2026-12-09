@@ -2,9 +2,12 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import proxy from '@fastify/http-proxy';
+<<<<<<< HEAD
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+=======
+>>>>>>> origin/main
 import {
   env,
   INTERNAL_KEY_HEADER,
@@ -62,6 +65,7 @@ function stripSpoofableHeaders<H extends Record<string, string | string[] | unde
 
 async function main() {
   const app = Fastify({ logger: loggerOptions('gateway'), trustProxy: true, bodyLimit: 25 * 1024 * 1024 });
+<<<<<<< HEAD
 
   // All-in-one deployment: the gateway also serves the built web app (SPA) from WEB_DIST_DIR.
   const webDist = optional('WEB_DIST_DIR', '');
@@ -91,6 +95,9 @@ async function main() {
       },
     });
   }
+=======
+  registerErrorHandler(app);
+>>>>>>> origin/main
 
   const origins = optional('CORS_ORIGINS', env.appUrl).split(',').map((s) => s.trim()).filter(Boolean);
   await app.register(cors, {

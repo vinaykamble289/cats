@@ -20,6 +20,10 @@
   "devDependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "@types/node": "^22.10.0",
+<<<<<<< HEAD
+=======
+    "concurrently": "^9.1.2",
+>>>>>>> origin/main
     "dotenv": "^16.4.7",
     "postgres": "^3.4.5",
     "tsup": "^8.3.5",
@@ -28,8 +32,11 @@
   },
   "engines": {
     "node": ">=20"
+<<<<<<< HEAD
   },
   "dependencies": {
     "concurrently": "^9.1.2"
+=======
+>>>>>>> origin/main
   }
 }
