@@ -1,7 +1,7 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
-import type { FastifyInstance } from 'fastify';
-import { callService, every, optional, type JobContext } from '@hireflow/shared';
+import type { FastifyBaseLogger } from 'fastify';
+import { callService, optional, type JobContext } from '@hireflow/shared';
 import { sql } from '../db.js';
 import { scheduleAiMatch } from '../lib/applications.js';
 import { detectKind } from '../lib/extract.js';
@@ -13,15 +13,8 @@ import { ingestResume } from '../lib/ingest.js';
  * Messages are deduped by Message-ID in talent.inbound_emails and marked as seen.
  * A job code in the subject (e.g. "JOB-1001") links the candidate to that job when it is open.
  */
-export function imapWorker(signal: AbortSignal, app: FastifyInstance): void {
-  const host = optional('IMAP_HOST');
-  if (!host) return;
-  const intervalMs = Math.max(30, Number(optional('IMAP_POLL_SECONDS', '120'))) * 1000;
-  app.log.info({ host }, 'Resume inbox import enabled');
-  every(intervalMs, () => pollInbox(app), app.log, 'IMAP resume import')(signal);
-}
-
-async function pollInbox(app: FastifyInstance): Promise<void> {
+export async function pollInbox(log: FastifyBaseLogger): Promise<void> {
+  if (!optional('IMAP_HOST')) return;
   const client = new ImapFlow({
     host: optional('IMAP_HOST'),
     port: Number(optional('IMAP_PORT', '993')),
@@ -39,7 +32,7 @@ async function pollInbox(app: FastifyInstance): Promise<void> {
       const mail = await simpleParser(msg.source);
       const messageId = mail.messageId ?? `uid-${uid}-${mail.date?.toISOString() ?? ''}`;
       const [seen] = await sql`select 1 from talent.inbound_emails where message_id = ${messageId}`;
-      if (!seen) await processMessage(app, messageId, mail);
+      if (!seen) await processMessage(log, messageId, mail);
       await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
     }
   } finally {
@@ -48,7 +41,7 @@ async function pollInbox(app: FastifyInstance): Promise<void> {
   }
 }
 
-async function processMessage(app: FastifyInstance, messageId: string, mail: Awaited<ReturnType<typeof simpleParser>>) {
+async function processMessage(log: FastifyBaseLogger, messageId: string, mail: Awaited<ReturnType<typeof simpleParser>>) {
   const fromEmail = mail.from?.value?.[0]?.address?.toLowerCase() ?? null;
   const resumes = (mail.attachments ?? []).filter((a) => detectKind(a.filename ?? '', a.contentType) && detectKind(a.filename ?? '', a.contentType) !== 'txt');
   const record = (status: 'processed' | 'skipped' | 'failed', candidateId: string | null, error: string | null) => sql`
@@ -65,7 +58,7 @@ async function processMessage(app: FastifyInstance, messageId: string, mail: Awa
       const ctx = await callService<JobContext>('jobs', `/internal/jobs/by-code/${encodeURIComponent(code)}`);
       if (ctx.status === 'open') job = { id: ctx.id, title: ctx.title };
     } catch {
-      app.log.warn({ code }, 'Job code in resume email not found');
+      log.warn({ code }, 'Job code in resume email not found');
     }
   }
 
@@ -80,10 +73,10 @@ async function processMessage(app: FastifyInstance, messageId: string, mail: Awa
         source: 'email',
         job,
         sourceDetail: fromEmail ? `Email from ${fromEmail}` : 'Email inbox',
-        log: app.log,
+        log,
       });
       candidateId = r.candidateId;
-      if (r.applicationId && r.applicationCreated) scheduleAiMatch([r.applicationId], app.log);
+      if (r.applicationId && r.applicationCreated) scheduleAiMatch([r.applicationId], log);
     } catch (err) {
       errors.push(`${att.filename}: ${(err as Error).message}`);
     }

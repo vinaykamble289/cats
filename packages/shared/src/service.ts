@@ -1,12 +1,8 @@
-<<<<<<< HEAD
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
-=======
-import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
->>>>>>> origin/main
+import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import multipart from '@fastify/multipart';
 import { timingSafeEqual } from 'node:crypto';
 import { ZodError } from 'zod';
-import { env, servicePort, type SERVICE_PORTS } from './env.js';
+import { env, isServerless, servicePort, type SERVICE_PORTS } from './env.js';
 import { AppError, forbidden, unauthorized } from './errors.js';
 import { ROLES, type AuthUser, type Role } from './types.js';
 
@@ -30,7 +26,7 @@ export function loggerOptions(name: string): FastifyServerOptions['logger'] {
     level: env.logLevel,
     base: { service: name },
     redact: ['req.headers.authorization', `req.headers["${INTERNAL_KEY_HEADER}"]`],
-    ...(env.isProd ? {} : { transport: { target: 'pino-pretty', options: { colorize: true, translateTime: 'HH:MM:ss', ignore: 'pid,hostname,service' } } }),
+    ...(env.isProd || isServerless() ? {} : { transport: { target: 'pino-pretty', options: { colorize: true, translateTime: 'HH:MM:ss', ignore: 'pid,hostname,service' } } }),
   };
 }
 
@@ -45,14 +41,10 @@ export function isPublicPath(url: string): boolean {
 }
 
 /** Registers a consistent JSON error format: { error: { code, message, details? } } */
-<<<<<<< HEAD
 export function registerErrorHandler(
   app: FastifyInstance,
   notFound?: (req: FastifyRequest, reply: FastifyReply) => unknown,
 ): void {
-=======
-export function registerErrorHandler(app: FastifyInstance): void {
->>>>>>> origin/main
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof ZodError) {
       return reply.status(400).send({
@@ -74,11 +66,22 @@ export function registerErrorHandler(app: FastifyInstance): void {
     if (status >= 500) req.log.error({ err }, 'Unhandled error');
     return reply.status(status).send({ error: { code: status === 500 ? 'INTERNAL_ERROR' : 'ERROR', message: status === 500 ? 'Something went wrong' : err.message } });
   });
-<<<<<<< HEAD
   if (notFound) return void app.setNotFoundHandler(notFound);
-=======
->>>>>>> origin/main
   app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} not found` } }));
+}
+
+/**
+ * Periodic background work. Long-running deployments run it on a timer every
+ * `intervalMs`; the serverless deployment exposes it as `/api/cron/<name>` for
+ * Vercel Cron (see scripts/build-vercel.mjs).
+ */
+export interface ServiceJob {
+  /** Unique, URL-safe name, e.g. `email-outbox`. */
+  name: string;
+  intervalMs: number;
+  /** Cron schedule used on Vercel (UTC). */
+  cron: string;
+  run: (log: FastifyBaseLogger, signal: AbortSignal) => Promise<unknown>;
 }
 
 export interface ServiceOptions {
@@ -91,18 +94,22 @@ export interface ServiceOptions {
   multipartMaxMb?: number;
   /** JSON body limit in MB (default 2). */
   bodyLimitMb?: number;
-  /** Background workers - started after listen, receive an AbortSignal for shutdown. */
+  /** Periodic jobs (timers in long-running mode, Vercel Cron in serverless mode). */
+  jobs?: ServiceJob[];
+  /** Extra start-up work for long-running mode only (receives an AbortSignal for shutdown). */
   workers?: ((signal: AbortSignal, app: FastifyInstance) => void)[];
   onClose?: () => Promise<void>;
 }
 
 /**
- * Boots a microservice with:
+ * Builds a microservice (without listening) with:
  * - internal-key authentication on every non-public route
  * - end-user context from gateway headers (req.user)
- * - consistent errors, health endpoint, graceful shutdown
+ * - consistent errors and a health endpoint
+ *
+ * Used directly by the serverless entry point, which hosts every service in one process.
  */
-export async function startService(opts: ServiceOptions): Promise<FastifyInstance> {
+export async function buildService(opts: ServiceOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: loggerOptions(opts.name),
     trustProxy: true,
@@ -144,11 +151,18 @@ export async function startService(opts: ServiceOptions): Promise<FastifyInstanc
   });
 
   await app.register(async (scope) => opts.routes(scope));
+  return app;
+}
+
+/** Boots a microservice as a long-running process: build, listen, start jobs/workers, graceful shutdown. */
+export async function startService(opts: ServiceOptions): Promise<FastifyInstance> {
+  const app = await buildService(opts);
 
   const controller = new AbortController();
   const port = servicePort(opts.name);
   await app.listen({ port, host: '0.0.0.0' });
 
+  for (const job of opts.jobs ?? []) every(job.intervalMs, () => job.run(app.log, controller.signal), app.log, job.name)(controller.signal);
   for (const worker of opts.workers ?? []) worker(controller.signal, app);
 
   let closing = false;

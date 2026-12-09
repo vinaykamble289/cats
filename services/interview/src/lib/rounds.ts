@@ -10,6 +10,7 @@ import {
   notFound,
   portalUrl,
   publishEvent,
+  runInBackground,
   queueEmailSafe,
   type ApplicationStage,
   type Db,
@@ -309,7 +310,7 @@ export async function generateNextTurn(roundId: string, log: FastifyBaseLogger):
     if (next.done && answers > 0) return !!(await completeRound(tx, locked));
     return false;
   });
-  if (completed) void evaluateAiRound(roundId, log);
+  if (completed) runInBackground('AI round evaluation', () => evaluateAiRound(roundId, log), log);
   return { done: completed };
 }
 

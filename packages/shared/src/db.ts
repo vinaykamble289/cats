@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import { optional, required } from './env.js';
+import { isServerless, optional, required } from './env.js';
 import { createRemoteDb } from './db-remote.js';
 
 export type Sql = postgres.Sql<Record<string, unknown>>;
@@ -10,23 +10,40 @@ export type Db = Sql | Tx;
 /**
  * Returns the database handle for a service.
  *
- * Default (`DB_MODE=remote`): a postgres.js-compatible client that sends every
- * statement to the central DB service, which owns the only connection(s) to
- * Supabase. Reads outside transactions are served from the service's Redis cache
- * when possible. Call sites are unchanged: tagged templates, fragments,
+ * `DB_MODE=remote` (default for the multi-process deployment): a postgres.js-compatible
+ * client that sends every statement to the central DB service, which owns the only
+ * connection(s) to Supabase. Reads outside transactions are served from the service's
+ * Redis cache when possible. Call sites are unchanged: tagged templates, fragments,
  * `sql(obj)` helpers, `sql.json`, `sql.array` and `sql.begin` all work.
  *
- * `DB_MODE=direct` restores a per-service pool (useful for one-off scripts or
- * debugging) and should not be used in production.
+ * `DB_MODE=direct` (default in serverless mode, see `isServerless()`): a real pool.
+ * All schemas share ONE pool per connection string, so a serverless instance that hosts
+ * every service still opens at most `DB_POOL_MAX` connections. On Vercel point
+ * `DATABASE_URL` at Supabase's *transaction* pooler (port 6543).
  *
  * Always schema-qualify table names (e.g. `jobs.jobs`) - caching, invalidation
  * and the DB service's schema guard rely on it.
  */
 export function createDb(schema: string): Sql {
-  if (optional('DB_MODE', 'remote') === 'direct') {
-    return createDirectDb(optional(`${schema.toUpperCase()}_DATABASE_URL`) || required('DATABASE_URL'), Number(optional('DB_POOL_MAX', '2')));
+  if (dbMode() === 'direct') {
+    const url = optional(`${schema.toUpperCase()}_DATABASE_URL`) || required('DATABASE_URL');
+    let pool = directPools.get(url);
+    if (!pool) {
+      pool = createDirectDb(url, Number(optional('DB_POOL_MAX', isServerless() ? '1' : '2')), {
+        // Serverless instances are frozen between requests: release idle connections quickly.
+        idleTimeoutSec: isServerless() ? 5 : undefined,
+      });
+      directPools.set(url, pool);
+    }
+    return pool;
   }
   return createRemoteDb(schema);
+}
+
+const directPools = new Map<string, Sql>();
+
+export function dbMode(): 'remote' | 'direct' {
+  return optional('DB_MODE', isServerless() ? 'direct' : 'remote') === 'direct' ? 'direct' : 'remote';
 }
 
 /**

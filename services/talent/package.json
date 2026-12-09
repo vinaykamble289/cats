@@ -32,11 +32,7 @@
     "splitting": false,
     "noExternal": [
       "@hireflow/shared"
-<<<<<<< HEAD
     ],
     "skipNodeModulesBundle": true
-=======
-    ]
->>>>>>> origin/main
   }
 }

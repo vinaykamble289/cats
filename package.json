@@ -2,7 +2,7 @@
   "name": "hireflow",
   "version": "1.0.0",
   "private": true,
-  "description": "HireFlow - end-to-end recruitment platform (microservices)",
+  "description": "HireFlow - end-to-end recruitment platform (microservices, or one serverless function on Vercel)",
   "workspaces": [
     "packages/*",
     "services/*",
@@ -11,7 +11,9 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:services": "node scripts/dev.mjs --no-web",
+    "dev:serverless": "npm run dev -w @hireflow/serverless",
     "build": "npm run build --workspaces --if-present",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "db:migrate": "node scripts/migrate.mjs",
     "start": "node scripts/start.mjs",
@@ -20,11 +22,9 @@
   "devDependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "@types/node": "^22.10.0",
-<<<<<<< HEAD
-=======
-    "concurrently": "^9.1.2",
->>>>>>> origin/main
+    "@vercel/nft": "^1.11.22",
     "dotenv": "^16.4.7",
+    "esbuild": "^0.28.2",
     "postgres": "^3.4.5",
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",
@@ -32,11 +32,8 @@
   },
   "engines": {
     "node": ">=20"
-<<<<<<< HEAD
   },
   "dependencies": {
     "concurrently": "^9.1.2"
-=======
->>>>>>> origin/main
   }
 }

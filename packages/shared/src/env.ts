@@ -33,11 +33,24 @@ export const env = {
   nodeEnv: optional('NODE_ENV', 'development'),
   isProd: optional('NODE_ENV', 'development') === 'production',
   logLevel: optional('LOG_LEVEL', 'info'),
-  appUrl: optional('APP_URL', 'http://localhost:5173').replace(/\/$/, ''),
+  // On Vercel, APP_URL defaults to the project's production domain.
+  appUrl: optional(
+    'APP_URL',
+    optional('VERCEL_PROJECT_PRODUCTION_URL') ? `https://${optional('VERCEL_PROJECT_PRODUCTION_URL')}` : 'http://localhost:5173',
+  ).replace(/\/$/, ''),
   companyName: optional('COMPANY_NAME', 'Our Company'),
   defaultCurrency: optional('DEFAULT_CURRENCY', 'INR'),
   internalApiKey: () => required('INTERNAL_API_KEY'),
 };
+
+/**
+ * True when every service runs inside one serverless function (Vercel) instead of
+ * as separate long-running processes. Vercel sets `VERCEL=1` automatically;
+ * `SERVERLESS=true` forces the mode elsewhere (e.g. `vercel dev`, tests).
+ */
+export function isServerless(): boolean {
+  return optional('SERVERLESS') === 'true' || optional('VERCEL') === '1';
+}
 
 export const SERVICE_PORTS = {
   gateway: 4000,

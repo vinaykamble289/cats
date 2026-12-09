@@ -2,12 +2,9 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import proxy from '@fastify/http-proxy';
-<<<<<<< HEAD
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-=======
->>>>>>> origin/main
 import {
   env,
   INTERNAL_KEY_HEADER,
@@ -17,55 +14,12 @@ import {
   servicePort,
   serviceUrl,
   USER_HEADERS,
-  type ServiceName,
 } from '@hireflow/shared';
 import { authenticate, invalidateUserCache } from './auth.js';
-
-/** Authenticated routes: /api/<prefix>/* -> <service>/<prefix>/* */
-const PRIVATE_ROUTES: [prefix: string, service: ServiceName][] = [
-  ['/me', 'identity'],
-  ['/users', 'identity'],
-  ['/departments', 'identity'],
-  ['/jobs', 'jobs'],
-  ['/candidates', 'talent'],
-  ['/applications', 'talent'],
-  ['/reviews', 'talent'],
-  ['/tests', 'assessment'],
-  ['/invitations', 'assessment'],
-  ['/rounds', 'interview'],
-  ['/offers', 'offer'],
-  ['/onboarding', 'onboarding'],
-  ['/bgv-vendors', 'onboarding'],
-  ['/document-types', 'onboarding'],
-  ['/ai', 'ai'],
-  ['/emails', 'notification'],
-  ['/templates', 'notification'],
-  ['/activity', 'notification'],
-];
-
-/** Candidate-facing routes (token based, no login): /api/public/<prefix>/* -> <service>/public/<prefix>/* */
-const PUBLIC_ROUTES: [prefix: string, service: ServiceName][] = [
-  ['/careers', 'jobs'],
-  ['/apply', 'talent'],
-  ['/assessment', 'assessment'],
-  ['/interview', 'interview'],
-  ['/offer', 'offer'],
-  ['/onboarding', 'onboarding'],
-];
-
-const SERVICES: ServiceName[] = ['db', 'identity', 'jobs', 'talent', 'assessment', 'interview', 'offer', 'onboarding', 'ai', 'notification'];
-
-function stripSpoofableHeaders<H extends Record<string, string | string[] | undefined>>(headers: H): H {
-  const out: Record<string, string | string[] | undefined> = { ...headers };
-  delete out[INTERNAL_KEY_HEADER];
-  for (const h of Object.values(USER_HEADERS)) delete out[h];
-  delete out.authorization;
-  return out as H;
-}
+import { PRIVATE_ROUTES, PUBLIC_ROUTES, SERVICES, stripSpoofableHeaders } from './routes.js';
 
 async function main() {
   const app = Fastify({ logger: loggerOptions('gateway'), trustProxy: true, bodyLimit: 25 * 1024 * 1024 });
-<<<<<<< HEAD
 
   // All-in-one deployment: the gateway also serves the built web app (SPA) from WEB_DIST_DIR.
   const webDist = optional('WEB_DIST_DIR', '');
@@ -95,9 +49,6 @@ async function main() {
       },
     });
   }
-=======
-  registerErrorHandler(app);
->>>>>>> origin/main
 
   const origins = optional('CORS_ORIGINS', env.appUrl).split(',').map((s) => s.trim()).filter(Boolean);
   await app.register(cors, {

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { conflict, env, gone, hashToken, notFound, parse, publishEvent, z } from '@hireflow/shared';
+import { conflict, env, gone, hashToken, notFound, parse, publishEvent, runInBackground, z } from '@hireflow/shared';
 import { sql } from '../db.js';
 import { PROCTOR_EVENT_TYPES } from '../lib/proctor.js';
 import { completeRound, eventBase, evaluateAiRound, generateNextTurn, loadMessages, type Row } from '../lib/rounds.js';
@@ -111,7 +111,7 @@ export async function publicRoutes(app: FastifyInstance) {
     });
 
     if (finished) {
-      void evaluateAiRound(r.id, req.log);
+      runInBackground('AI round evaluation', () => evaluateAiRound(r.id, req.log), req.log);
       return { messages: [], done: true };
     }
     const { done } = await generateNextTurn(r.id, req.log);

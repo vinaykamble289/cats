@@ -1,4 +1,4 @@
-import { callService, publishEvent, type ApplicationStage, type ApplicationStatus, type Db, type JobContext } from '@hireflow/shared';
+import { callService, publishEvent, runInBackground, type ApplicationStage, type ApplicationStatus, type Db, type JobContext } from '@hireflow/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import type { PendingQuery, Row } from 'postgres';
 import { sql } from '../db.js';
@@ -227,13 +227,17 @@ export async function runAiMatch(applicationId: string, job?: JobContext): Promi
 /** Fire-and-forget AI match (never throws). */
 export function scheduleAiMatch(applicationIds: string[], log: FastifyBaseLogger): void {
   if (!applicationIds.length) return;
-  setImmediate(async () => {
-    for (const id of applicationIds) {
-      try {
-        await runAiMatch(id);
-      } catch (err) {
-        log.warn({ err: (err as Error).message, applicationId: id }, 'AI match failed');
+  runInBackground(
+    'AI match',
+    async () => {
+      for (const id of applicationIds) {
+        try {
+          await runAiMatch(id);
+        } catch (err) {
+          log.warn({ err: (err as Error).message, applicationId: id }, 'AI match failed');
+        }
       }
-    }
-  });
+    },
+    log,
+  );
 }

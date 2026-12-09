@@ -102,3 +102,15 @@ export async function processOutbox(log: FastifyBaseLogger): Promise<number> {
   }
   return claimed.length;
 }
+
+/** Sends due emails in batches until the outbox is empty (at most 10 batches or ~60s per call). */
+export async function drainOutbox(log: FastifyBaseLogger, signal?: AbortSignal): Promise<number> {
+  const started = Date.now();
+  let sent = 0;
+  for (let i = 0; i < 10 && !signal?.aborted && Date.now() - started < 60_000; i++) {
+    const n = await processOutbox(log);
+    sent += n;
+    if (n === 0) break;
+  }
+  return sent;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@hireflow/serverless",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Single serverless function (Vercel) hosting the gateway and every service",
+  "scripts": {
+    "dev": "tsx watch src/dev.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hireflow/shared": "*",
+    "fastify": "^5.2.1",
+    "jose": "^6.0.8",
+    "pino": "^9.6.0"
+  }
+}

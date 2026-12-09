@@ -1,12 +1,8 @@
 import { supabase } from './supabase';
 
-<<<<<<< HEAD
 // An empty VITE_API_URL means the API is served from the same origin as the web app (all-in-one image).
 export const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const BASE = API_BASE;
-=======
-const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
->>>>>>> origin/main
 
 export class ApiError extends Error {
   constructor(
@@ -22,11 +18,7 @@ export class ApiError extends Error {
 type Query = Record<string, string | number | boolean | undefined | null | string[]>;
 
 function buildUrl(path: string, query?: Query) {
-<<<<<<< HEAD
   const url = new URL(BASE + path, window.location.origin);
-=======
-  const url = new URL(BASE + path);
->>>>>>> origin/main
   for (const [k, v] of Object.entries(query ?? {})) {
     if (v === undefined || v === null || v === '') continue;
     url.searchParams.set(k, Array.isArray(v) ? v.join(',') : String(v));

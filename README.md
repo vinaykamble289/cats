@@ -118,7 +118,53 @@ npm run dev          # DB service + all 10 services + web app with hot reload
 
 Set `EMAIL_DRY_RUN=true` to log emails instead of sending them while testing.
 
-## 6. Deploy (production)
+## 6. Deploy to Vercel (serverless)
+
+The whole application deploys as **one Vercel project**: the React app is served as static files, and the backend runs as **a single serverless function**. That function hosts the gateway and all 9 services in-process, so service-to-service calls run in memory and need no URLs or ports.
+
+```
+ Browser ──▶ https://<project>.vercel.app
+              ├─ /*        static React app (SPA fallback to index.html)
+              └─ /api/*    function "api": gateway (CORS, Supabase JWT, header hardening)
+                             └─ identity · jobs · talent · assessment · interview · offer · onboarding · ai · notification
+                                 (each service's Fastify app, dispatched in-process)
+              Vercel Cron ─▶ /api/cron/<job>   email outbox, test/interview/offer lifecycle, resume inbox
+                             │
+                             ▼ direct connection through the Supabase transaction pooler (1 connection per instance)
+                           Supabase Postgres + Storage
+```
+
+What changes compared with the long-running deployment:
+
+| Long-running (Docker / `npm start`)               | Vercel                                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Gateway proxies to 10 processes over HTTP          | One function; the gateway dispatches to each service's Fastify app in-process             |
+| `callService()` over HTTP                          | `callService()` through `app.inject()` (same headers, internal key and errors)            |
+| Central DB service + Redis query cache             | `DB_MODE=direct`: one shared pool per instance via Supabase's **transaction pooler**      |
+| Background loops (`setInterval`)                   | Vercel Cron → `/api/cron/<job>`, secured with `CRON_SECRET`                               |
+| Fire-and-forget work (AI match, grading, AI rounds) | Same code, kept alive after the response with `waitUntil` (`runInBackground()`)          |
+| Emails sent by the outbox loop every 5s            | Sent right after they are queued; the `email-outbox` cron handles retries                 |
+
+### Steps
+
+1. **Database:** run `npm run db:migrate` (and `npm run admin:create`) once from your machine against the Supabase project, as in steps 3–4.
+2. **Import the repo in Vercel** (New Project → import from Git). `vercel.json` sets the build. Leave *Framework Preset* = *Other*, and leave the Root Directory, Build Command and Output Directory empty or at their defaults.
+3. **Environment variables:** add everything from [`.env.vercel.example`](.env.vercel.example) under Project → Settings → Environment Variables (Production and Preview). In particular:
+   - `DATABASE_URL`: Supabase → Connect → **Transaction pooler** (port **6543**)
+   - `CRON_SECRET` and `INTERNAL_API_KEY`: long random strings
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `SMTP_*`, `EMAIL_FROM`
+   - `VITE_*`, `CORS_ORIGINS`, `*_URL`, `REDIS_URL` and ports are **not needed**: the web build uses the same-origin `/api` and copies the Supabase values for you
+   - `APP_URL` defaults to the production `*.vercel.app` domain; set it when you add a custom domain
+   - `FUNCTION_REGION`: the Vercel region closest to your database, e.g. `bom1` for Supabase `ap-south-1`
+4. **Plan-dependent cron:** the default `VERCEL_CRONS=minute` schedules each job every 1–5 minutes, which needs **Vercel Pro**. On **Hobby**, set `VERCEL_CRONS=daily`: Hobby only allows daily crons and rejects the deployment otherwise. Emails are still sent immediately and grading still runs on submit, but expiries, auto-submit of abandoned tests and the IMAP import then run once a day.
+5. **Supabase Auth:** set *Site URL* to your Vercel URL and add `<url>/login` to the redirect URLs.
+6. Deploy. Open **Settings → System status** in the app: every service and the database should show as healthy.
+
+Try the serverless setup locally with `npm run dev:serverless` (API on :4000, run `npm run dev -w @hireflow/web` alongside it), or build exactly what Vercel deploys with `npm run build:vercel`, which writes `.vercel/output/`.
+
+**Limits to know:** Vercel caps request bodies at **4.5 MB**, so larger resume or document uploads are rejected. A request or cron run can last up to `FUNCTION_MAX_DURATION` seconds (default 300). The per-IP rate limits of the long-running gateway are not enforced in the function, so use Vercel's Firewall rate-limiting rules instead.
+
+## 7. Deploy (long-running servers)
 
 **Docker (any VM, e.g. a $10–20/month server):**
 
@@ -129,11 +175,13 @@ docker compose up -d --build
 
 This exposes the gateway on `:4000` and the web app on `:8080`. Put a reverse proxy with TLS in front, such as Caddy or nginx. For example, `hire.yourco.com` → web and `api.hire.yourco.com` → gateway.
 
-**Without Docker:** run `npm run build` and then `npm start`, which runs all built services. Host the `apps/web/dist` folder on any static host (Netlify, Vercel, Cloudflare Pages) with an SPA fallback to `index.html`.
+**Without Docker:** run `npm run build` and then `npm start`, which runs all built services. Host the `apps/web/dist` folder on any static host with an SPA fallback to `index.html`. (To run *everything* on Vercel, see section 6.)
 
 Each service is an independent Node process with its own `/health` endpoint, so services can be scaled or moved separately. Service URLs are configured with `*_URL` env vars.
 
 ## Database access, queue & cache
+
+This section applies to the long-running deployment. On Vercel, services connect directly through the transaction pooler (see section 6).
 
 Supabase limits how many Postgres connections a project can open. Instead of every service keeping its own pool, **only the DB service (`services/db`) connects to Postgres**, with `DB_POOL_MAX` connections (default **1**).
 
@@ -163,7 +211,9 @@ Writes made outside the platform (SQL editor, scripts) don't bump versions, so c
 apps/web                 React + Vite + Tailwind (HR workspace + candidate portal)
 services/gateway         API gateway (auth, routing, rate limiting)
 services/db              Central DB service (only Postgres client: queue, batching, remote transactions)
-services/<name>          Fastify microservices (one DB schema each, DB access via services/db)
+services/<name>          Fastify microservices (one DB schema each, DB access via services/db); src/app.ts = definition, src/index.ts = process entry
+services/serverless      Vercel entry: gateway + every service in one function, cron endpoints
+scripts/build-vercel.mjs Builds .vercel/output (static app, bundled function, routes, crons)
 packages/shared          Config, remote DB client + Redis cache, service bootstrap, internal client, events, storage, email helpers
 db/migrations            SQL migrations (npm run db:migrate)
 docs/API.md              API contract for every service

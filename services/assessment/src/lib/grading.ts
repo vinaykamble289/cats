@@ -1,4 +1,4 @@
-import { callService, publishEvent } from '@hireflow/shared';
+import { callService, publishEvent, runInBackground } from '@hireflow/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { sql } from '../db.js';
 import { jobLookup } from './context.js';
@@ -144,5 +144,5 @@ export async function gradeInvitation(invitationId: string, log: FastifyBaseLogg
 
 /** Background grading (never throws). */
 export function scheduleGrading(invitationId: string, log: FastifyBaseLogger): void {
-  setImmediate(() => gradeInvitation(invitationId, log).catch((err) => log.error({ err, invitationId }, 'Grading failed')));
+  runInBackground('Grading', () => gradeInvitation(invitationId, log).catch((err) => log.error({ err, invitationId }, 'Grading failed')), log);
 }

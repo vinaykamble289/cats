@@ -8,6 +8,7 @@ export * from './cache.js';
 export * from './types.js';
 export * from './service.js';
 export * from './client.js';
+export * from './background.js';
 export * from './events.js';
 export * from './tokens.js';
 export * from './storage.js';

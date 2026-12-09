@@ -1,18 +1,21 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import {
   badRequest,
   email,
   getUser,
   idParams,
+  isServerless,
   notFound,
   orNotFound,
   paginationQuery,
   parse,
   requireRole,
+  runInBackground,
   toLimitOffset,
   z,
 } from '@hireflow/shared';
 import { sql } from '../db.js';
+import { drainOutbox } from '../mailer.js';
 import { renderTemplate, wrapLayout } from '../render.js';
 
 const attachmentSchema = z.object({
@@ -50,6 +53,14 @@ export async function enqueueEmail(input: z.infer<typeof queueSchema>): Promise<
 const listColumns = sql`id, to_email, cc, subject, template_key, status, attempts, last_error, related_type, related_id, candidate_id, created_at, sent_at`;
 
 export async function emailRoutes(app: FastifyInstance) {
+  // Serverless: there is no outbox loop, so deliver right after an email is queued
+  // (the `email-outbox` cron only handles retries). One drain at a time per instance.
+  if (isServerless()) {
+    app.addHook('onResponse', async (req, reply) => {
+      if (req.method === 'POST' && reply.statusCode < 300 && /^\/(internal\/)?emails(\/|$|\?)/.test(req.url)) kickOutbox(req.log);
+    });
+  }
+
   app.post('/internal/emails', async (req, reply) => {
     const input = parse(queueSchema, req.body);
     return reply.status(201).send(await enqueueEmail(input));
@@ -129,4 +140,29 @@ export async function emailRoutes(app: FastifyInstance) {
     }
     return { ok: true };
   });
+}
+
+let draining = false;
+let pending = false;
+
+function kickOutbox(log: FastifyBaseLogger): void {
+  if (draining) {
+    pending = true;
+    return;
+  }
+  draining = true;
+  runInBackground(
+    'Email delivery',
+    async () => {
+      try {
+        do {
+          pending = false;
+          await drainOutbox(log);
+        } while (pending);
+      } finally {
+        draining = false;
+      }
+    },
+    log,
+  );
 }

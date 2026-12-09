@@ -1,3 +1,4 @@
+import type { FastifyInstance } from 'fastify';
 import { env, serviceUrl, type ServiceName } from './env.js';
 import { AppError } from './errors.js';
 import { INTERNAL_KEY_HEADER, USER_HEADERS } from './service.js';
@@ -10,6 +11,21 @@ export interface CallOptions {
   user?: AuthUser;
   timeoutMs?: number;
   query?: Record<string, string | number | boolean | undefined | null>;
+}
+
+/**
+ * Services running in this same process (serverless mode). Calls to them are
+ * dispatched in-memory with `app.inject()` instead of over HTTP: same headers,
+ * same internal-key check, same error mapping, no network hop.
+ */
+const localServices = new Map<ServiceName, FastifyInstance>();
+
+export function registerLocalService(name: ServiceName, app: FastifyInstance): void {
+  localServices.set(name, app);
+}
+
+export function localService(name: ServiceName): FastifyInstance | undefined {
+  return localServices.get(name);
 }
 
 /**
@@ -31,6 +47,17 @@ export async function callService<T = unknown>(service: ServiceName, path: strin
     headers[USER_HEADERS.name] = encodeURIComponent(opts.user.name);
   }
 
+  const local = localServices.get(service);
+  if (local) {
+    const res = await local.inject({
+      method,
+      url: url.pathname + url.search,
+      headers,
+      payload: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+    return handleResponse<T>(service, res.statusCode, res.body);
+  }
+
   const attempts = method === 'GET' ? 2 : 1;
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
@@ -46,16 +73,19 @@ export async function callService<T = unknown>(service: ServiceName, path: strin
       lastErr = err;
       continue;
     }
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    const data = text ? safeJson(text) : undefined;
-    if (!res.ok) {
-      const e = (data as { error?: { code?: string; message?: string } } | undefined)?.error;
-      throw new AppError(res.status >= 500 ? 502 : res.status, e?.message ?? `${service} service error (${res.status})`, e?.code ?? 'UPSTREAM_ERROR');
-    }
-    return data as T;
+    return handleResponse<T>(service, res.status, await res.text());
   }
   throw new AppError(503, `${service} service is unavailable`, 'SERVICE_UNAVAILABLE', String(lastErr));
+}
+
+function handleResponse<T>(service: ServiceName, status: number, text: string): T {
+  if (status === 204) return undefined as T;
+  const data = text ? safeJson(text) : undefined;
+  if (status < 200 || status >= 300) {
+    const e = (data as { error?: { code?: string; message?: string } } | undefined)?.error;
+    throw new AppError(status >= 500 ? 502 : status, e?.message ?? `${service} service error (${status})`, e?.code ?? 'UPSTREAM_ERROR');
+  }
+  return data as T;
 }
 
 function safeJson(text: string): unknown {
