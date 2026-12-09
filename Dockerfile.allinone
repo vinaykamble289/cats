@@ -1,0 +1,64 @@
+# Single-container image of the whole platform (all services + Redis + web app) on ONE port.
+# Meant for hosts that run a single container, e.g. Hugging Face Spaces (Docker SDK, port 7860).
+#
+#   docker build -f Dockerfile.allinone \
+#     --build-arg VITE_SUPABASE_URL=https://xxx.supabase.co \
+#     --build-arg VITE_SUPABASE_ANON_KEY=... \
+#     --build-arg VITE_COMPANY_NAME="Your Company" \
+#     -t <dockerhub-user>/hireflow:latest .
+#   docker run -p 7860:7860 --env-file .env <dockerhub-user>/hireflow:latest
+#
+# Secrets (service role key, DATABASE_URL, SMTP, ...) are passed at runtime, never baked in.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages ./packages
+COPY services ./services
+COPY apps/web ./apps/web
+COPY scripts ./scripts
+RUN npm ci --no-audit --no-fund
+
+# Public (browser) settings, baked into the web bundle. Empty API URL = same origin.
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+ARG VITE_COMPANY_NAME
+ENV VITE_API_URL="" \
+    VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
+    VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY \
+    VITE_COMPANY_NAME=$VITE_COMPANY_NAME
+RUN npm run build --workspaces --if-present
+RUN npm prune --omit=dev --no-audit --no-fund
+
+FROM node:22-alpine
+RUN apk add --no-cache redis
+WORKDIR /app
+COPY --from=build --chown=node:node /app/package.json ./package.json
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/packages ./packages
+COPY --from=build --chown=node:node /app/services ./services
+COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
+COPY --from=build --chown=node:node /app/scripts/start.mjs ./scripts/start.mjs
+COPY --chown=node:node deploy/allinone/start.sh ./start.sh
+RUN sed -i 's/\r$//' start.sh && chmod +x start.sh
+
+# Everything runs on one host, so services reach each other on 127.0.0.1.
+# NOTE: do not set PORT here - each service falls back to its own default port.
+ENV NODE_ENV=production \
+    GATEWAY_PORT=7860 \
+    WEB_DIST_DIR=/app/apps/web/dist \
+    REDIS_URL=redis://127.0.0.1:6379 \
+    DB_URL=http://127.0.0.1:4010 \
+    IDENTITY_URL=http://127.0.0.1:4001 \
+    JOBS_URL=http://127.0.0.1:4002 \
+    TALENT_URL=http://127.0.0.1:4003 \
+    ASSESSMENT_URL=http://127.0.0.1:4004 \
+    INTERVIEW_URL=http://127.0.0.1:4005 \
+    OFFER_URL=http://127.0.0.1:4006 \
+    ONBOARDING_URL=http://127.0.0.1:4007 \
+    AI_URL=http://127.0.0.1:4008 \
+    NOTIFICATION_URL=http://127.0.0.1:4009
+
+# Hugging Face Spaces runs containers as uid 1000 (= the `node` user)
+USER node
+EXPOSE 7860
+CMD ["./start.sh"]

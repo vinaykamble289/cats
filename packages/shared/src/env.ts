@@ -50,6 +50,7 @@ export const SERVICE_PORTS = {
   onboarding: 4007,
   ai: 4008,
   notification: 4009,
+  db: 4010,
 } as const;
 
 export type ServiceName = Exclude<keyof typeof SERVICE_PORTS, 'gateway'>;

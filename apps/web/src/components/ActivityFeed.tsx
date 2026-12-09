@@ -28,59 +28,59 @@ function describe(e: ActivityEvent): { icon: ReactNode; text: ReactNode; color: 
   const stage = (s: unknown) => STAGE_LABEL[s as ApplicationStage] ?? humanize(String(s ?? ''));
   switch (e.type) {
     case 'job.created':
-      return { icon: <Briefcase className="size-3.5" />, color: 'bg-brand-100 text-brand-700', text: <>Job <strong className="font-medium text-zinc-900">{p.title}</strong> created</> };
+      return { icon: <Briefcase className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>Job <strong className="font-medium text-zinc-900">{p.title}</strong> created</> };
     case 'job.status_changed':
-      return { icon: <Briefcase className="size-3.5" />, color: 'bg-brand-100 text-brand-700', text: <>Job <strong className="font-medium text-zinc-900">{p.title}</strong> is now {humanize(p.to)}</> };
+      return { icon: <Briefcase className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>Job <strong className="font-medium text-zinc-900">{p.title}</strong> is now {humanize(p.to)}</> };
     case 'job.filled':
-      return { icon: <Award className="size-3.5" />, color: 'bg-emerald-100 text-emerald-700', text: <>Position <strong className="font-medium text-zinc-900">{p.title}</strong> filled 🎉</> };
+      return { icon: <Award className="size-3.5" />, color: 'bg-emerald-50 text-emerald-700', text: <>Position <strong className="font-medium text-zinc-900">{p.title}</strong> filled</> };
     case 'candidate.created':
-      return { icon: <UserPlus className="size-3.5" />, color: 'bg-sky-100 text-sky-700', text: <>{who} added{p.source ? ` via ${humanize(p.source)}` : ''}</> };
+      return { icon: <UserPlus className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{who} added{p.source ? ` via ${humanize(p.source)}` : ''}</> };
     case 'application.created':
-      return { icon: <UserPlus className="size-3.5" />, color: 'bg-sky-100 text-sky-700', text: <>{who} applied{job}</> };
+      return { icon: <UserPlus className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{who} applied{job}</> };
     case 'application.stage_changed':
-      if (p.toStatus === 'rejected') return { icon: <XCircle className="size-3.5" />, color: 'bg-red-100 text-red-700', text: <>{who} rejected{job}</> };
-      return { icon: <Activity className="size-3.5" />, color: 'bg-zinc-100 text-zinc-700', text: <>{who} moved to {stage(p.toStage)}{job}</> };
+      if (p.toStatus === 'rejected') return { icon: <XCircle className="size-3.5" />, color: 'bg-red-50 text-red-700', text: <>{who} rejected{job}</> };
+      return { icon: <Activity className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{who} moved to {stage(p.toStage)}{job}</> };
     case 'application.ai_matched':
-      return { icon: <Sparkles className="size-3.5" />, color: 'bg-violet-100 text-violet-700', text: <>{who} AI match score {p.score}%{job}</> };
+      return { icon: <Sparkles className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{who} AI match score {p.score}%{job}</> };
     case 'review.requested':
-      return { icon: <FileText className="size-3.5" />, color: 'bg-sky-100 text-sky-700', text: <>Resume review requested for {who}{job}</> };
+      return { icon: <FileText className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>Resume review requested for {who}{job}</> };
     case 'review.submitted':
-      return { icon: <MessageSquare className="size-3.5" />, color: 'bg-sky-100 text-sky-700', text: <>Review submitted for {who}: {humanize(p.decision)}</> };
+      return { icon: <MessageSquare className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>Review submitted for {who}: {humanize(p.decision)}</> };
     case 'assessment.invited':
-      return { icon: <ClipboardCheck className="size-3.5" />, color: 'bg-violet-100 text-violet-700', text: <>{who} invited to test {p.testTitle}</> };
+      return { icon: <ClipboardCheck className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{who} invited to test {p.testTitle}</> };
     case 'assessment.graded':
       return {
         icon: <ClipboardCheck className="size-3.5" />,
-        color: p.passed ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700',
+        color: p.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700',
         text: <>{who} scored {p.percent}% on {p.testTitle} ({p.passed ? 'passed' : 'failed'})</>,
       };
     case 'interview.invited':
     case 'interview.scheduled':
-      return { icon: <Video className="size-3.5" />, color: 'bg-fuchsia-100 text-fuchsia-700', text: <>{who} {e.type === 'interview.scheduled' ? 'scheduled for' : 'invited to'} {p.roundName}</> };
+      return { icon: <Video className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{who} {e.type === 'interview.scheduled' ? 'scheduled for' : 'invited to'} {p.roundName}</> };
     case 'interview.evaluated':
       return {
         icon: <Video className="size-3.5" />,
-        color: p.passed ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700',
+        color: p.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
         text: <>{who} {p.roundName}: score {p.score}</>,
       };
     case 'interview.series_passed':
-      return { icon: <CheckCircle2 className="size-3.5" />, color: 'bg-emerald-100 text-emerald-700', text: <>{who} cleared all interview rounds{job}</> };
+      return { icon: <CheckCircle2 className="size-3.5" />, color: 'bg-emerald-50 text-emerald-700', text: <>{who} cleared all interview rounds{job}</> };
     case 'offer.sent':
     case 'offer.revised':
-      return { icon: <Handshake className="size-3.5" />, color: 'bg-amber-100 text-amber-700', text: <>Offer {e.type === 'offer.sent' ? 'sent to' : 'revised for'} {who}{job}</> };
+      return { icon: <Handshake className="size-3.5" />, color: 'bg-amber-50 text-amber-700', text: <>Offer {e.type === 'offer.sent' ? 'sent to' : 'revised for'} {who}{job}</> };
     case 'offer.countered':
-      return { icon: <Handshake className="size-3.5" />, color: 'bg-amber-100 text-amber-700', text: <>{who} requested changes to the offer</> };
+      return { icon: <Handshake className="size-3.5" />, color: 'bg-amber-50 text-amber-700', text: <>{who} requested changes to the offer</> };
     case 'offer.accepted':
-      return { icon: <Handshake className="size-3.5" />, color: 'bg-emerald-100 text-emerald-700', text: <>{who} accepted the offer{job} 🎉</> };
+      return { icon: <Handshake className="size-3.5" />, color: 'bg-emerald-50 text-emerald-700', text: <>{who} accepted the offer{job}</> };
     case 'offer.declined':
-      return { icon: <XCircle className="size-3.5" />, color: 'bg-red-100 text-red-700', text: <>{who} declined the offer{job}</> };
+      return { icon: <XCircle className="size-3.5" />, color: 'bg-red-50 text-red-700', text: <>{who} declined the offer{job}</> };
     case 'onboarding.bgv_sent':
     case 'onboarding.bgv_updated':
-      return { icon: <ShieldCheck className="size-3.5" />, color: 'bg-orange-100 text-orange-700', text: <>Background verification {e.type === 'onboarding.bgv_sent' ? 'initiated' : humanize(p.status)} for {who}</> };
+      return { icon: <ShieldCheck className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>Background verification {e.type === 'onboarding.bgv_sent' ? 'initiated' : humanize(p.status)} for {who}</> };
     case 'onboarding.joined':
-      return { icon: <Award className="size-3.5" />, color: 'bg-emerald-100 text-emerald-700', text: <>{who} joined as {p.jobTitle} 🎉</> };
+      return { icon: <Award className="size-3.5" />, color: 'bg-emerald-50 text-emerald-700', text: <>{who} joined as {p.jobTitle}</> };
     default:
-      return { icon: <Activity className="size-3.5" />, color: 'bg-zinc-100 text-zinc-600', text: <>{humanize(e.type.replace('.', ' '))}{p.candidateName ? <> · {who}</> : null}</> };
+      return { icon: <Activity className="size-3.5" />, color: 'bg-zinc-100 text-zinc-500', text: <>{humanize(e.type.replace('.', ' '))}{p.candidateName ? <> · {who}</> : null}</> };
   }
 }
 

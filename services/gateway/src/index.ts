@@ -2,6 +2,9 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import proxy from '@fastify/http-proxy';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   env,
   INTERNAL_KEY_HEADER,
@@ -47,7 +50,7 @@ const PUBLIC_ROUTES: [prefix: string, service: ServiceName][] = [
   ['/onboarding', 'onboarding'],
 ];
 
-const SERVICES: ServiceName[] = ['identity', 'jobs', 'talent', 'assessment', 'interview', 'offer', 'onboarding', 'ai', 'notification'];
+const SERVICES: ServiceName[] = ['db', 'identity', 'jobs', 'talent', 'assessment', 'interview', 'offer', 'onboarding', 'ai', 'notification'];
 
 function stripSpoofableHeaders<H extends Record<string, string | string[] | undefined>>(headers: H): H {
   const out: Record<string, string | string[] | undefined> = { ...headers };
@@ -59,7 +62,35 @@ function stripSpoofableHeaders<H extends Record<string, string | string[] | unde
 
 async function main() {
   const app = Fastify({ logger: loggerOptions('gateway'), trustProxy: true, bodyLimit: 25 * 1024 * 1024 });
-  registerErrorHandler(app);
+
+  // All-in-one deployment: the gateway also serves the built web app (SPA) from WEB_DIST_DIR.
+  const webDist = optional('WEB_DIST_DIR', '');
+  const serveWeb = webDist !== '' && existsSync(resolve(webDist, 'index.html'));
+  registerErrorHandler(
+    app,
+    serveWeb
+      ? (req, reply) => {
+          const path = req.url.split('?')[0];
+          if (req.method === 'GET' && !path.startsWith('/api/') && path !== '/api' && !path.startsWith('/assets/')) {
+            return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
+          }
+          return reply.status(404).send({ error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} not found` } });
+        }
+      : undefined,
+  );
+  if (serveWeb) {
+    await app.register(fastifyStatic, {
+      root: resolve(webDist),
+      wildcard: true,
+      cacheControl: false, // set below: hashed assets cached forever, everything else revalidated
+      setHeaders: (res, filePath) => {
+        res.setHeader(
+          'Cache-Control',
+          /[\\/]assets[\\/]/.test(filePath) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        );
+      },
+    });
+  }
 
   const origins = optional('CORS_ORIGINS', env.appUrl).split(',').map((s) => s.trim()).filter(Boolean);
   await app.register(cors, {

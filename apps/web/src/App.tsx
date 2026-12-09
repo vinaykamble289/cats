@@ -7,6 +7,8 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Button, PageLoader } from '@/components/ui';
 import Login from '@/pages/Login';
 
+const Landing = lazy(() => import('@/pages/Landing'));
+
 // HR workspace
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const JobsList = lazy(() => import('@/pages/jobs/JobsList'));
@@ -39,6 +41,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading, error, signOut } = useAuth();
   const location = useLocation();
   if (loading) return <PageLoader />;
+  // Visitors who aren't signed in see the public landing page at the site root.
+  if (!session && location.pathname === '/') return <Landing />;
   if (!session) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (error)
     return (
@@ -67,6 +71,7 @@ export default function App() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/welcome" element={<Landing />} />
 
         {/* Public candidate portal */}
         <Route path="/careers" element={<CareersList />} />

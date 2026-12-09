@@ -26,7 +26,15 @@ export function addDays(days: number, from = new Date()): Date {
 
 /** Human friendly date for emails, e.g. "Mon, 10 Nov 2026, 10:30 AM IST" */
 export function formatDateTime(d: Date | string, timeZone = process.env.TZ_DISPLAY || 'Asia/Kolkata'): string {
-  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone, timeZoneName: 'short' }).format(new Date(d));
+  return new Intl.DateTimeFormat('en-IN', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+    timeZoneName: 'short',
+  }).format(new Date(d));
 }
 
 export function formatDate(d: Date | string): string {

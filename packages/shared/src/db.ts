@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { optional, required } from './env.js';
+import { createRemoteDb } from './db-remote.js';
 
 export type Sql = postgres.Sql<Record<string, unknown>>;
 export type Tx = postgres.TransactionSql<Record<string, unknown>>;
@@ -7,17 +8,36 @@ export type Tx = postgres.TransactionSql<Record<string, unknown>>;
 export type Db = Sql | Tx;
 
 /**
- * Creates a connection pool for a service.
- * - Uses `<SCHEMA>_DATABASE_URL` when present (strict per-service DB role), else DATABASE_URL.
- * - Column names are converted snake_case <-> camelCase automatically.
- * - numeric/bigint are parsed to JS numbers, `date` columns stay 'YYYY-MM-DD' strings.
- * Always schema-qualify table names (e.g. `jobs.jobs`) - do not rely on search_path.
+ * Returns the database handle for a service.
+ *
+ * Default (`DB_MODE=remote`): a postgres.js-compatible client that sends every
+ * statement to the central DB service, which owns the only connection(s) to
+ * Supabase. Reads outside transactions are served from the service's Redis cache
+ * when possible. Call sites are unchanged: tagged templates, fragments,
+ * `sql(obj)` helpers, `sql.json`, `sql.array` and `sql.begin` all work.
+ *
+ * `DB_MODE=direct` restores a per-service pool (useful for one-off scripts or
+ * debugging) and should not be used in production.
+ *
+ * Always schema-qualify table names (e.g. `jobs.jobs`) - caching, invalidation
+ * and the DB service's schema guard rely on it.
  */
 export function createDb(schema: string): Sql {
-  const url = optional(`${schema.toUpperCase()}_DATABASE_URL`) || required('DATABASE_URL');
+  if (optional('DB_MODE', 'remote') === 'direct') {
+    return createDirectDb(optional(`${schema.toUpperCase()}_DATABASE_URL`) || required('DATABASE_URL'), Number(optional('DB_POOL_MAX', '2')));
+  }
+  return createRemoteDb(schema);
+}
+
+/**
+ * A real connection pool. Used by the central DB service (and DB_MODE=direct).
+ * - Column names are converted snake_case <-> camelCase automatically.
+ * - numeric/bigint are parsed to JS numbers, `date` columns stay 'YYYY-MM-DD' strings.
+ */
+export function createDirectDb(url: string, max: number, opts: { idleTimeoutSec?: number } = {}): Sql {
   return postgres(url, {
-    max: Number(optional('DB_POOL_MAX', '5')),
-    idle_timeout: 30,
+    max,
+    idle_timeout: opts.idleTimeoutSec ?? 30,
     connect_timeout: 15,
     max_lifetime: 60 * 30,
     prepare: false, // compatible with Supabase poolers (transaction & session mode)

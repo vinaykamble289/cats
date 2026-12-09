@@ -3,7 +3,7 @@
 //        npm run dev:services   (services only)
 import concurrently from 'concurrently';
 
-const services = ['gateway', 'identity', 'jobs', 'talent', 'assessment', 'interview', 'offer', 'onboarding', 'ai', 'notification'];
+const services = ['db', 'gateway', 'identity', 'jobs', 'talent', 'assessment', 'interview', 'offer', 'onboarding', 'ai', 'notification'];
 const withWeb = !process.argv.includes('--no-web');
 
 const commands = services.map((name) => ({

@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import multipart from '@fastify/multipart';
 import { timingSafeEqual } from 'node:crypto';
 import { ZodError } from 'zod';
@@ -41,7 +41,10 @@ export function isPublicPath(url: string): boolean {
 }
 
 /** Registers a consistent JSON error format: { error: { code, message, details? } } */
-export function registerErrorHandler(app: FastifyInstance): void {
+export function registerErrorHandler(
+  app: FastifyInstance,
+  notFound?: (req: FastifyRequest, reply: FastifyReply) => unknown,
+): void {
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof ZodError) {
       return reply.status(400).send({
@@ -63,6 +66,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
     if (status >= 500) req.log.error({ err }, 'Unhandled error');
     return reply.status(status).send({ error: { code: status === 500 ? 'INTERNAL_ERROR' : 'ERROR', message: status === 500 ? 'Something went wrong' : err.message } });
   });
+  if (notFound) return void app.setNotFoundHandler(notFound);
   app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} not found` } }));
 }
 
@@ -74,6 +78,8 @@ export interface ServiceOptions {
   healthCheck?: () => Promise<unknown>;
   /** Enable multipart uploads (max file size in MB). */
   multipartMaxMb?: number;
+  /** JSON body limit in MB (default 2). */
+  bodyLimitMb?: number;
   /** Background workers - started after listen, receive an AbortSignal for shutdown. */
   workers?: ((signal: AbortSignal, app: FastifyInstance) => void)[];
   onClose?: () => Promise<void>;
@@ -89,7 +95,7 @@ export async function startService(opts: ServiceOptions): Promise<FastifyInstanc
   const app = Fastify({
     logger: loggerOptions(opts.name),
     trustProxy: true,
-    bodyLimit: 2 * 1024 * 1024,
+    bodyLimit: (opts.bodyLimitMb ?? 2) * 1024 * 1024,
     disableRequestLogging: env.isProd,
   });
   const internalKey = env.internalApiKey();
