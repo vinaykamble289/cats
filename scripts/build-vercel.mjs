@@ -6,7 +6,7 @@
 //
 // Run by Vercel (see vercel.json) or locally with `npm run build:vercel`.
 // Build-time settings (all optional):
-//   VERCEL_CRONS          minute (default, needs Vercel Pro) | daily (Hobby) | off
+//   VERCEL_CRONS          daily (default, works on Hobby) | minute (needs Vercel Pro) | off
 //   FUNCTION_MAX_DURATION seconds, default 300
 //   FUNCTION_MEMORY       MB, e.g. 1024 (default: project setting)
 //   FUNCTION_REGION       e.g. bom1 - put the function next to your Supabase database
@@ -119,7 +119,7 @@ const JOBS = [
   { name: 'offer-expiry', cron: '*/5 * * * *' },
   { name: 'resume-inbox', cron: '*/5 * * * *' },
 ];
-const cronMode = (process.env.VERCEL_CRONS || 'minute').toLowerCase();
+const cronMode = (process.env.VERCEL_CRONS || 'daily').toLowerCase();
 const crons =
   cronMode === 'off'
     ? []

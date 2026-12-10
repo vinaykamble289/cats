@@ -1,0 +1,8 @@
+# Never upload local secrets or build artifacts with `vercel deploy`
+.env
+.env.*
+!.env.example
+!.env.vercel.example
+node_modules
+.vercel/output
+**/dist

@@ -27,6 +27,7 @@ import {
   INTERNAL_KEY_HEADER,
   optional,
   registerLocalService,
+  runInBackground,
   USER_HEADERS,
   type ServiceJob,
   type ServiceName,
@@ -48,6 +49,34 @@ const DEFINITIONS: ServiceOptions[] = [identity, jobs, talent, assessment, inter
 const JOBS = new Map<string, ServiceJob>(DEFINITIONS.flatMap((d) => d.jobs ?? []).map((j) => [j.name, j]));
 
 const log = pino({ level: env.logLevel, base: { service: 'gateway' } });
+
+// ---------------------------------------------------------------------------
+// Jobs piggybacked on traffic. Vercel Hobby only allows daily crons, so every
+// instance also runs jobs that are due (at most once per interval, minimum 1 min)
+// in the background, after it has answered an API request. Jobs are idempotent
+// and use row locks, so overlapping runs across instances are safe.
+// Disable with BACKGROUND_JOBS_ON_TRAFFIC=false (e.g. when an external scheduler
+// calls /api/cron/all every few minutes).
+// ---------------------------------------------------------------------------
+const lastJobRun = new Map<string, number>();
+const runningJobs = new Set<string>();
+
+function runDueJobs(): void {
+  if (optional('BACKGROUND_JOBS_ON_TRAFFIC', 'true') === 'false') return;
+  const now = Date.now();
+  for (const job of JOBS.values()) {
+    if (runningJobs.has(job.name)) continue;
+    if (now - (lastJobRun.get(job.name) ?? 0) < Math.max(job.intervalMs, 60_000)) continue;
+    lastJobRun.set(job.name, now);
+    runningJobs.add(job.name);
+    const jobLog = log.child({ job: job.name });
+    runInBackground(
+      `Job ${job.name}`,
+      () => job.run(jobLog, AbortSignal.timeout(60_000)).finally(() => runningJobs.delete(job.name)),
+      jobLog,
+    );
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Service instances (built once per function instance, reused across requests)
@@ -277,10 +306,14 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // Only real API traffic (not cron, health checks or preflights) triggers background jobs.
+  const triggersJobs = req.method !== 'OPTIONS' && !/^\/api(\/|\?__path=\/)(cron|health|system)/.test(req.url ?? '');
   try {
     await route(req, res);
   } catch (err) {
     if (!res.headersSent) sendError(res, err);
     else res.destroy(err as Error);
   }
+  // The response has been sent; catch up on due jobs in the background (kept alive by waitUntil).
+  if (triggersJobs && ready) runDueJobs();
 }

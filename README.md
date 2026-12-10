@@ -156,11 +156,16 @@ What changes compared with the long-running deployment:
    - `VITE_*`, `CORS_ORIGINS`, `*_URL`, `REDIS_URL` and ports are **not needed**: the web build uses the same-origin `/api` and copies the Supabase values for you
    - `APP_URL` defaults to the production `*.vercel.app` domain; set it when you add a custom domain
    - `FUNCTION_REGION`: the Vercel region closest to your database, e.g. `bom1` for Supabase `ap-south-1`
-4. **Plan-dependent cron:** the default `VERCEL_CRONS=minute` schedules each job every 1–5 minutes, which needs **Vercel Pro**. On **Hobby**, set `VERCEL_CRONS=daily`: Hobby only allows daily crons and rejects the deployment otherwise. Emails are still sent immediately and grading still runs on submit, but expiries, auto-submit of abandoned tests and the IMAP import then run once a day.
+4. **Background jobs (works on Hobby):** these jobs run three ways, and any combination is safe because the jobs are idempotent:
+   - **On traffic (always on):** after answering an API request, an instance runs any job that is due, each at most once per interval, in the background. While people use the app (HR users or candidates taking tests), jobs keep running without any scheduler.
+   - **Vercel Cron:** `VERCEL_CRONS=daily` (the default) adds one daily `/api/cron/all` run, which Hobby allows. On **Pro**, set `VERCEL_CRONS=minute` for one cron per job every 1–5 minutes.
+   - **Free external scheduler (recommended on Hobby):** for timely expiries, test auto-submit, email retries and IMAP import while nobody uses the app, have [cron-job.org](https://cron-job.org) (free) call `GET https://<your-app>/api/cron/all` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`.
 5. **Supabase Auth:** set *Site URL* to your Vercel URL and add `<url>/login` to the redirect URLs.
 6. Deploy. Open **Settings → System status** in the app: every service and the database should show as healthy.
 
 Try the serverless setup locally with `npm run dev:serverless` (API on :4000, run `npm run dev -w @hireflow/web` alongside it), or build exactly what Vercel deploys with `npm run build:vercel`, which writes `.vercel/output/`.
+
+**Hobby plan notes:** functions may run up to 300 s only with *Fluid Compute*, which is on by default for new projects (Settings → Functions). If a deploy fails with a `maxDuration` error, enable Fluid Compute or set `FUNCTION_MAX_DURATION=60`. Don't set `FUNCTION_MEMORY` on Hobby. Vercel's Hobby plan is for personal, non-commercial use.
 
 **Limits to know:** Vercel caps request bodies at **4.5 MB**, so larger resume or document uploads are rejected. A request or cron run can last up to `FUNCTION_MAX_DURATION` seconds (default 300). The per-IP rate limits of the long-running gateway are not enforced in the function, so use Vercel's Firewall rate-limiting rules instead.
 
